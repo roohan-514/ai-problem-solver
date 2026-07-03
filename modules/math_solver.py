@@ -95,6 +95,7 @@ class MathSolver:
         text = re.sub(r'(\d)([a-zA-Z\(])', r'\1*\2', text)
         text = re.sub(r'([a-zA-Z\)])(\d)', r'\1*\2', text)
         text = re.sub(r'\)\(', ')*(', text)
+        text = re.sub(r'[.?!;:]+$', '', text)
         text = text.strip()
         return text
 
@@ -170,7 +171,17 @@ class MathSolver:
                 left_expr = sp.sympify(left.strip())
                 right_expr = sp.sympify(right.strip())
                 equation = Eq(left_expr, right_expr)
-                steps.append({"step": "Form equation", "detail": f"Set up equation: {latex(equation)}"})
+                eq_check = sp.simplify(left_expr - right_expr)
+                if eq_check == 0:
+                    steps.append({"step": "Form equation", "detail": f"{latex(left_expr)} = {latex(right_expr)}"})
+                    steps.append({"step": "Identity", "detail": "This is an identity — true for all x."})
+                    return {"solved": True, "result": "all x", "answer": "All real numbers (identity)", "latex": ""}
+                if eq_check.is_constant():
+                    steps.append({"step": "Form equation", "detail": f"{latex(left_expr)} = {latex(right_expr)}"})
+                    steps.append({"step": "Evaluate", "detail": f"Simplifies to {latex(eq_check)} = 0, which is impossible."})
+                    return {"solved": True, "result": None, "answer": "No solution (contradiction)", "latex": ""}
+                equation = Eq(left_expr, right_expr)
+                steps.append({"step": "Form equation", "detail": f"{latex(left_expr)} = {latex(right_expr)}"})
                 solutions = solve(equation, x)
                 steps.append({"step": "Solve", "detail": f"Use algebraic methods..."})
                 if solutions:

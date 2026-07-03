@@ -3,6 +3,7 @@ from modules.math_solver import MathSolver
 from modules.physics_solver import PhysicsSolver
 from modules.chemistry_solver import ChemistrySolver
 from modules.explainer import generate_explanation
+from modules.web_search import search_problem
 
 
 class ProblemSolver:
@@ -18,6 +19,13 @@ class ProblemSolver:
         classification = classify_problem(text)
         problem_type = classification["type"]
 
+        web_results = []
+        if problem_type != "unknown":
+            try:
+                web_results = search_problem(problem_type, text)
+            except Exception:
+                pass
+
         if problem_type == "math":
             solution = self.math.solve(text)
         elif problem_type == "physics":
@@ -27,6 +35,14 @@ class ProblemSolver:
         else:
             solution = {"solved": False, "error": "Could not classify the problem type. Try math, physics, or chemistry problems."}
 
+        if not solution.get("solved") and web_results and web_results.get("results"):
+            for r in web_results["results"]:
+                solution.setdefault("references", []).append({
+                    "title": r.get("title", ""),
+                    "link": r.get("href", ""),
+                    "snippet": r.get("body", ""),
+                })
+
         explanation = generate_explanation(problem_type, text, solution)
 
         return {
@@ -35,6 +51,7 @@ class ProblemSolver:
             "classification": classification,
             "solution": solution,
             "explanation": explanation,
+            "web_search": web_results,
         }
 
 

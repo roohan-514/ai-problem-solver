@@ -1,10 +1,7 @@
 import os
 import sys
-import io
 import cv2
 import numpy as np
-from PIL import Image
-
 import streamlit as st
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -12,272 +9,270 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from modules.ocr import HandwritingOCR
 from modules.solver import ProblemSolver
 
-
-st.set_page_config(
-    page_title="AI Problem Solver",
-    page_icon="🧠",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
+st.set_page_config(page_title="AI Problem Solver", page_icon="🧠", layout="centered")
 
 st.markdown("""
 <style>
-    .main-header {
-        font-size: 2.5rem;
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    * { font-family: 'Inter', sans-serif; }
+    .stApp { background: #f9fafb; }
+    .chat-container {
+        max-width: 768px;
+        margin: 0 auto;
+        padding: 0 1rem;
+    }
+    .msg-user {
+        background: #e8f0fe;
+        color: #1a1a2e;
+        padding: 14px 18px;
+        border-radius: 20px 20px 4px 20px;
+        margin: 8px 0 16px auto;
+        max-width: 88%;
+        font-size: 15px;
+        line-height: 1.5;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        word-wrap: break-word;
+    }
+    .msg-assistant {
+        background: white;
+        color: #1a1a2e;
+        padding: 18px 20px;
+        border-radius: 20px 20px 20px 4px;
+        margin: 8px auto 16px 0;
+        max-width: 94%;
+        font-size: 15px;
+        line-height: 1.6;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        word-wrap: break-word;
+        border: 1px solid #e5e7eb;
+    }
+    .badge {
+        display: inline-block;
+        padding: 3px 12px;
+        border-radius: 100px;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.3px;
+        margin-bottom: 10px;
+    }
+    .badge-math { background: #dbeafe; color: #1d4ed8; }
+    .badge-physics { background: #dcfce7; color: #15803d; }
+    .badge-chemistry { background: #fce7f3; color: #be185d; }
+    .badge-unknown { background: #f3f4f6; color: #6b7280; }
+    .solution-step {
+        border-left: 3px solid #6366f1;
+        padding: 8px 0 8px 14px;
+        margin: 8px 0;
+        background: #f8f9ff;
+        border-radius: 0 8px 8px 0;
+        font-size: 14px;
+    }
+    .solution-step strong {
+        color: #4338ca;
+    }
+    .answer-box {
+        background: linear-gradient(135deg, #667eea22, #764ba222);
+        border: 1px solid #667eea44;
+        border-radius: 12px;
+        padding: 14px 18px;
+        margin: 12px 0;
+        font-weight: 600;
+        font-size: 16px;
+    }
+    .input-area {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        background: white;
+        border-top: 1px solid #e5e7eb;
+        padding: 12px 1rem;
+        z-index: 100;
+    }
+    .input-area .stTextInput, .input-area .stTextArea {
+        max-width: 768px;
+        margin: 0 auto;
+    }
+    .input-area .stButton {
+        max-width: 768px;
+        margin: 8px auto 0;
+    }
+    .block-container { padding-bottom: 180px !important; }
+    .upload-btn {
+        background: #f3f4f6;
+        border: 1px dashed #d1d5db;
+        border-radius: 12px;
+        padding: 10px;
+        text-align: center;
+        font-size: 13px;
+        color: #6b7280;
+        cursor: pointer;
+    }
+    .upload-btn:hover { border-color: #6366f1; color: #6366f1; }
+    .header-text {
+        text-align: center;
+        padding: 40px 0 20px;
+    }
+    .header-text h1 {
+        font-size: 28px;
         font-weight: 700;
-        margin-bottom: 0.5rem;
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        background: linear-gradient(135deg, #667eea, #764ba2);
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
+        margin: 0;
     }
-    .sub-header {
-        font-size: 1rem;
-        color: #666;
-        margin-bottom: 2rem;
+    .header-text p {
+        color: #6b7280;
+        font-size: 14px;
+        margin: 6px 0 0;
     }
-    .result-box {
-        background: #f8f9fa;
-        border-radius: 10px;
-        padding: 1.5rem;
-        border: 1px solid #e0e0e0;
-        margin: 1rem 0;
+    .welcome-box {
+        text-align: center;
+        padding: 60px 20px;
+        color: #6b7280;
     }
-    .step-box {
-        background: white;
-        border-left: 4px solid #667eea;
-        padding: 0.8rem 1rem;
-        margin: 0.5rem 0;
-        border-radius: 0 8px 8px 0;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-    }
-    .badge-math {
-        background: #e3f2fd;
-        color: #1565c0;
-        padding: 4px 12px;
-        border-radius: 12px;
-        font-weight: 600;
-        font-size: 0.85rem;
-    }
-    .badge-physics {
-        background: #e8f5e9;
-        color: #2e7d32;
-        padding: 4px 12px;
-        border-radius: 12px;
-        font-weight: 600;
-        font-size: 0.85rem;
-    }
-    .badge-chemistry {
-        background: #fce4ec;
-        color: #c62828;
-        padding: 4px 12px;
-        border-radius: 12px;
-        font-weight: 600;
-        font-size: 0.85rem;
-    }
-    .badge-unknown {
-        background: #f5f5f5;
-        color: #616161;
-        padding: 4px 12px;
-        border-radius: 12px;
-        font-weight: 600;
-        font-size: 0.85rem;
-    }
+    .welcome-box h2 { font-size: 22px; font-weight: 600; color: #374151; margin-bottom: 8px; }
+    .welcome-box p { font-size: 14px; margin: 4px 0; }
+    .subtext { font-size: 12px; color: #9ca3af; }
+    .divider { border: none; border-top: 1px solid #f3f4f6; margin: 16px 0; }
+    .stSpinner > div { border-color: #667eea !important; }
+    [data-testid="stDecoration"] { display: none; }
+    #stDecoration { display: none; }
+    footer { display: none; }
 </style>
 """, unsafe_allow_html=True)
-
-st.markdown('<p class="main-header">🧠 AI Problem Solver</p>', unsafe_allow_html=True)
-st.markdown('<p class="sub-header">Scan handwritten problems or type them in. I\'ll solve math, physics, and chemistry problems step by step.</p>', unsafe_allow_html=True)
 
 if "ocr" not in st.session_state:
     st.session_state.ocr = HandwritingOCR()
 if "solver" not in st.session_state:
     st.session_state.solver = ProblemSolver()
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+if "pending_solve" not in st.session_state:
+    st.session_state.pending_solve = None
 
-tab1, tab2, tab3 = st.tabs(["📷 Scan Image", "⌨️ Type Problem", "📋 Paste Text"])
+st.markdown('<div class="header-text"><h1>AI Problem Solver</h1><p>Math · Physics · Chemistry — step by step</p></div>', unsafe_allow_html=True)
 
-with tab1:
-    col1, col2 = st.columns([3, 2])
+st.markdown('<div class="chat-container">', unsafe_allow_html=True)
 
-    with col1:
-        st.markdown("### Upload or capture an image")
-        img_source = st.radio("Image source:", ["Upload from device", "Camera capture"], horizontal=True)
+for msg in st.session_state.messages:
+    if msg["role"] == "user":
+        st.markdown(f'<div class="msg-user">{msg["content"]}</div>', unsafe_allow_html=True)
+    else:
+        content = msg["content"]
+        st.markdown(f'<div class="msg-assistant">{content}</div>', unsafe_allow_html=True)
 
-        image = None
-        if img_source == "Upload from device":
-            uploaded = st.file_uploader("Choose an image", type=["jpg", "jpeg", "png", "bmp", "tiff"])
-            if uploaded:
-                bytes_data = uploaded.read()
-                image = cv2.imdecode(np.frombuffer(bytes_data, np.uint8), cv2.IMREAD_COLOR)
-        else:
-            camera = st.camera_input("Take a picture")
-            if camera:
-                bytes_data = camera.getvalue()
-                image = cv2.imdecode(np.frombuffer(bytes_data, np.uint8), cv2.IMREAD_COLOR)
+st.markdown('</div>', unsafe_allow_html=True)
 
-        if image is not None:
-            st.image(cv2.cvtColor(image, cv2.COLOR_BGR2RGB), caption="Input image", use_container_width=True)
+if st.session_state.pending_solve:
+    problem_text = st.session_state.pending_solve
+    st.session_state.pending_solve = None
 
-            ocr_method = st.selectbox("OCR Engine:", ["easyocr", "trocr"], index=0,
-                                        help="EasyOCR is faster. TrOCR is more accurate for handwriting.")
+    st.session_state.messages.append({"role": "user", "content": problem_text})
 
-            with st.spinner("Reading handwritten text..."):
-                try:
-                    recognized_text = st.session_state.ocr.extract_text(image, method=ocr_method)
-                    st.session_state.recognized_text = recognized_text
-                    st.success("Text extracted!")
-                    st.text_area("Recognized text:", recognized_text, height=100)
-                except Exception as e:
-                    st.error(f"OCR failed: {e}")
-
-    with col2:
-        st.markdown("### Tips for best results")
-        tips = [
-            "✍️ Use clear, dark handwriting on white paper",
-            "📐 Keep the page flat and well-lit",
-            "📏 Frame the problem in the center",
-            "🔤 Write math symbols clearly",
-            "🧪 For chemistry, write formulas like H2SO4",
-        ]
-        for tip in tips:
-            st.markdown(f"- {tip}")
-
-        if st.button("🧠 Solve from Image", use_container_width=True, type="primary"):
-            if "recognized_text" in st.session_state and st.session_state.recognized_text.strip():
-                st.session_state.problem_input = st.session_state.recognized_text
-                st.session_state.solve_requested = True
-                st.rerun()
-            else:
-                st.warning("No text recognized yet. Upload or capture an image first.")
-
-with tab2:
-    st.markdown("### Type your problem")
-    example = st.selectbox(
-        "Try an example:",
-        ["", "Solve x² + 5x + 6 = 0", "Differentiate x³ + 2x² - 5x + 1",
-         "A force of 20 N acts on a 5 kg mass. Find acceleration.",
-         "Balance H2 + O2 → H2O", "Find the pH of 0.001 M HCl",
-         "Calculate kinetic energy of a 2 kg object moving at 3 m/s",
-         "Evaluate ∫ 2x dx", "Simplify (x+2)(x-3)"]
-    )
-
-    manual_input = st.text_area(
-        "Or type your own problem:",
-        value=example if example else "",
-        height=120,
-        placeholder="e.g., Solve 2x + 5 = 13 or What is the force on a 10 kg mass accelerating at 2 m/s²?",
-    )
-
-    if st.button("🧠 Solve", use_container_width=True, type="primary"):
-        if manual_input.strip():
-            st.session_state.problem_input = manual_input.strip()
-            st.session_state.solve_requested = True
-            st.rerun()
-
-with tab3:
-    st.markdown("### Paste text from clipboard")
-    pasted = st.text_area(
-        "Paste your problem here:",
-        height=150,
-        placeholder="Paste any physics, chemistry, or math problem...",
-    )
-    if st.button("🧠 Solve from Paste", use_container_width=True, type="primary"):
-        if pasted.strip():
-            st.session_state.problem_input = pasted.strip()
-            st.session_state.solve_requested = True
-            st.rerun()
-
-st.markdown("---")
-
-if st.session_state.get("solve_requested") and st.session_state.get("problem_input"):
-    problem_text = st.session_state.problem_input
-
-    with st.spinner("🔍 Analyzing and solving..."):
+    with st.spinner("🔍 Searching web for formulas... ⚙️ Solving..."):
         result = st.session_state.solver.solve(problem_text)
 
-    col_result, col_explanation = st.columns([2, 3])
+    solution = result.get("solution", {})
+    problem_type = result.get("type", "unknown")
 
-    with col_result:
-        st.markdown("### 📊 Analysis")
+    badge_map = {"math": "📐 Mathematics", "physics": "⚡ Physics", "chemistry": "🧪 Chemistry", "unknown": "❓ Unknown"}
+    badge_cls = problem_type if problem_type in badge_map else "unknown"
+    badge_label = badge_map[badge_cls]
 
-        problem_type = result.get("type", "unknown")
-        badge_class = f"badge-{problem_type}" if problem_type in ["math", "physics", "chemistry"] else "badge-unknown"
-        badge_label = {"math": "📐 Mathematics", "physics": "⚡ Physics", "chemistry": "🧪 Chemistry"}.get(problem_type, "❓ Unknown")
+    parts = [f'<span class="badge badge-{badge_cls}">{badge_label}</span>']
 
-        st.markdown(f'<span class="{badge_class}">{badge_label}</span>', unsafe_allow_html=True)
+    steps = solution.get("steps", [])
+    if steps:
+        for i, step in enumerate(steps, 1):
+            detail = step.get("detail", "")
+            parts.append(f'<div class="solution-step"><strong>Step {i}: {step.get("step", "")}</strong><br>{detail}</div>')
 
-        st.markdown("#### Problem")
-        st.markdown(f"> {problem_text}")
+    if solution.get("solved"):
+        answer = solution.get("answer", "")
+        if answer:
+            parts.append(f'<div class="answer-box">✅ {answer}</div>')
+    else:
+        error = solution.get("error", "Could not solve this problem.")
+        parts.append(f'<div style="color:#dc2626;padding:12px 0;">❌ {error}</div>')
 
-        solution = result.get("solution", {})
-        solved = solution.get("solved", False)
+    formula = solution.get("formula") or solution.get("formula_name")
+    if formula:
+        parts.append(f'<div class="subtext" style="margin-top:6px;">Formula: {formula}</div>')
 
-        if solved:
-            st.markdown("#### ✅ Solved!")
+    web_search = result.get("web_search", {})
+    refs = web_search.get("results", []) if web_search else []
+    if refs:
+        parts.append('<div style="margin-top:14px;padding-top:12px;border-top:1px solid #e5e7eb;">')
+        parts.append('<div class="subtext" style="font-weight:600;margin-bottom:6px;">🔍 Web References</div>')
+        for r in refs[:2]:
+            title = r.get("title", "")
+            href = r.get("href", "")
+            snippet = r.get("body", "")[:120]
+            if href:
+                parts.append(f'<div style="font-size:13px;margin:4px 0;"><a href="{href}" target="_blank" style="color:#6366f1;text-decoration:none;">{title}</a><br><span style="color:#6b7280;font-size:12px;">{snippet}</span></div>')
+        parts.append('</div>')
 
-            answer = solution.get("answer", "")
-            if answer:
-                st.markdown(f"**Answer:** {answer}")
-
-            formula = solution.get("formula") or solution.get("formula_name")
-            if formula:
-                st.markdown(f"**Formula:** {formula}")
-
-            if "result" in solution and solution["result"] is not None:
-                st.markdown(f"**Value:** {solution['result']}")
+    explanation = result.get("explanation", "")
+    if explanation and "**Solution Steps:**" in explanation:
+        sections = explanation.split("**Solution Steps:**")
+        if len(sections) > 1:
+            after_steps = sections[1]
+            lines = after_steps.split("\n")
+            explanation_text = "\n".join(lines)
         else:
-            st.markdown("#### ❌ Could not solve")
-            error = solution.get("error", "Unknown error")
-            st.warning(error)
+            explanation_text = explanation
+    elif explanation:
+        explanation_text = explanation
+    else:
+        explanation_text = ""
 
-        if result.get("classification"):
-            cls = result["classification"]
-            scores = cls.get("scores", {})
-            st.markdown("#### Confidence Scores")
-            for prob_type, score in sorted(scores.items(), key=lambda x: -x[1]):
-                bar_width = min(score * 20, 100)
-                st.markdown(f"""
-                <div style="margin: 4px 0;">
-                    <span style="width: 80px; display: inline-block;">{prob_type}:</span>
-                    <span style="display: inline-block; width: {bar_width}px; height: 10px;
-                          background: linear-gradient(90deg, #667eea, #764ba2);
-                          border-radius: 5px; margin-right: 8px;"></span>
-                    <span>{score:.1f}</span>
-                </div>
-                """, unsafe_allow_html=True)
+    html = "".join(parts)
+    st.session_state.messages.append({"role": "assistant", "content": html})
+    st.rerun()
 
-    with col_explanation:
-        st.markdown("### 📝 Step-by-Step Solution")
+st.markdown("""
+<div class="input-area">
+<div style="max-width:768px;margin:0 auto;">
+""", unsafe_allow_html=True)
 
-        steps = solution.get("steps", [])
-        if steps:
-            for i, step in enumerate(steps, 1):
-                st.markdown(f"""
-                <div class="step-box">
-                    <strong>Step {i}: {step.get('step', '')}</strong><br>
-                    {step.get('detail', '')}
-                </div>
-                """, unsafe_allow_html=True)
+col_input, col_upload = st.columns([6, 1])
+
+with col_input:
+    user_input = st.chat_input("Type your problem here... (e.g., 'Solve x² + 5x + 6 = 0')")
+
+with col_upload:
+    with st.popover("📷", help="Upload image"):
+        img_source = st.radio("", ["Upload", "Camera"], horizontal=True, label_visibility="collapsed")
+        image = None
+        if img_source == "Upload":
+            uploaded = st.file_uploader("Choose image", type=["jpg", "jpeg", "png", "bmp", "tiff"], label_visibility="collapsed")
+            if uploaded:
+                image = cv2.imdecode(np.frombuffer(uploaded.read(), np.uint8), cv2.IMREAD_COLOR)
         else:
-            st.info("No detailed steps generated for this problem.")
+            camera = st.camera_input("Take photo", label_visibility="collapsed")
+            if camera:
+                image = cv2.imdecode(np.frombuffer(camera.getvalue(), np.uint8), cv2.IMREAD_COLOR)
+        if image is not None:
+            with st.spinner("Reading text..."):
+                text = st.session_state.ocr.extract_text(image, method="easyocr")
+            if text.strip():
+                st.session_state.pending_solve = text.strip()
+                st.rerun()
+            else:
+                st.warning("No text detected.")
 
-        st.markdown("### 💡 Explanation")
-        explanation = result.get("explanation", "")
-        st.markdown(explanation)
+if user_input:
+    st.session_state.pending_solve = user_input
+    st.rerun()
 
-        st.markdown("---")
-        st.caption("Powered by SymPy, EasyOCR, and Streamlit")
+st.markdown("</div></div>", unsafe_allow_html=True)
 
-    del st.session_state.solve_requested
-    del st.session_state.problem_input
-
-st.markdown("---")
-st.markdown("### 🚀 Features")
-col1, col2, col3, col4 = st.columns(4)
-with col1:
-    st.markdown("**📷 Handwriting OCR**\nRead handwritten problems from camera or images")
-with col2:
-    st.markdown("**🤖 Smart Classification**\nAuto-detects Math, Physics, or Chemistry")
-with col3:
-    st.markdown("**🔢 Step-by-Step Solving**\nDetailed working for every problem")
-with col4:
-    st.markdown("**📋 Copy-Paste Support**\nType or paste problems directly")
+if not st.session_state.messages:
+    st.markdown("""
+    <div class="welcome-box">
+        <h2>What would you like to solve?</h2>
+        <p>Type a problem below, or upload an image of handwritten work.</p>
+        <p class="subtext">Examples: "x² + 5x + 6 = 0" · "Force on 5kg at 2m/s²" · "Balance H₂ + O₂ → H₂O"</p>
+    </div>
+    """, unsafe_allow_html=True)
